@@ -1,0 +1,4 @@
+指标说明：IAE 为扰动后积分绝对误差，FinalError 为最终采样点误差，MeanFinalError 为末 0.5 s 平均稳态误差。
+控制方式,IAE,FinalError,MeanFinalError,MaxAbsErrorAfterDisturbance
+传统 PID,27.6580,4.7614,4.7830,303.9285
+模糊 PID,17.2647,1.0814,1.0975,300.7624

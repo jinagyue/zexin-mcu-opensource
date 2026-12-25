@@ -1,0 +1,23 @@
+[project_search_path]: ./
+[map_search_path]: ./
+[project_file_path]: .//XIANYU_Home environment and control.uvprojx
+[ map_file_path]: .//XIANYU_Home environment and control/XIANYU_Home environment and control.map
+[parse_keil_map start]: 
+[Found keyword]: ----------Execution Region----------
+[name]:  ER_IROM1 
+[Exec base]: 0x8000000
+[Size]: 0x6bec
+[Max]: 0x10000
+[Found keyword]: ----------Execution Region----------
+[name]:  RW_IRAM1 
+[Exec base]: 0x20000000
+[Size]: 0x1718
+[Max]: 0x5000
+[parse_keil_map over printf bar]: 
+  RW_IRAM1 :0x20000000
+   20.00 KB :|¡ö¡ö¡ö¡ö¡ö_______________|   28.87 % (    5.77 KB /    20.00 KB) [14568 B]
+  ER_IROM1 :0x8000000
+   64.00 KB :|¡ö¡ö¡ö¡ö¡ö¡ö¡ö¡ö____________|   42.16 % (   26.98 KB /    64.00 KB) [37908 B]
+[export csv]: ./XIANYU_Home environment and control_sort_by_flash.csv
+[export csv]: ./XIANYU_Home environment and control_sort_by_ram.csv
+[export xlsx]: XIANYU_Home environment and control_analysis.xlsx

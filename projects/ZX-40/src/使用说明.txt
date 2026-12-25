@@ -1,0 +1,10 @@
+﻿小区照明检测系统  |  STM32F103C8T6 继电器版
+
+操作手册的时间码对应“02 系统原理与逐项演示”。实拍视频已嵌入中文字幕，按键从上到下依次为 1、2、3、4 号。
+
+打开工程
+用 Keil μVision 5 打开“01 程序源码\MDK-ARM\CommunityLighting.uvprojx”，选择 CommunityLighting 目标并编译。验证环境为 Arm Compiler 5.06 update 7，STM32F1xx_DFP 2.4.1。源码已包含 I²C 稳定性更新。
+
+选择固件
+如需复现实板设置，使用 CommunityLighting_210lx_30s_PB3.bin，起始地址 0x08000000。完整镜像包含 210 lx 光照阈值、30 秒延时和 PB3 红外输入，会覆盖已有设置。
+CommunityLighting.hex 只包含程序。保留原参数时请选择只擦除程序占用的页，避开 0x0800F800 至 0x0800FFFF。若整片擦除后只写入 HEX，默认阈值为 30 lx，延时为 30 秒，输入为 PB3。

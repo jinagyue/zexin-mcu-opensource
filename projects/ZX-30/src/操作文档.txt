@@ -1,0 +1,129 @@
+基于STM32的智能鱼缸水质调控系统
+这份文档已根据 main.c 的最新逻辑进行了修正，特别是屏幕显示页数和自动模式下的灯光/增氧逻辑。
+1. 硬件交互逻辑 (修正版)
+舵机控制 (PA8)：逻辑保持不变。1 (90度) 开阀，0 (0度) 关阀。
+继电器控制：
+加热棒 (PA6)：高电平开启。
+增氧泵 (PA7)：高电平开启。
+照明灯 (PB6)：高电平开启。
+蜂鸣器 (PB7)：低电平触发（代码中定义了专用宏 BUZZER_ON 为低电平）。
+2. 屏幕交互与操作说明 (重点更新)
+系统屏幕交互逻辑已更新，请注意按键功能的细微变化。
+💡 提示： 系统上电后默认进入监控模式。
+表格
+按键	短按功能 (正常模式下)	说明
+KEY 1	3档翻页	在“传感器数据页(0)”、“系统状态页(1)”和“报警状态页(2)”之间循环切换。
+KEY 2	切换模式	在 AUTO (自动) 和 MANUAL (手动) 模式之间切换。
+屏幕页面详解：
+第 0 页：传感器实时数据
+显示：水温(Temp)、PH值、浊度(Turb)、水位(Level)。
+显示当前系统模式 (AUTO/MAN)。
+第 1 页：系统状态/控制页
+自动模式 (AUTO)：
+显示水质预测换水天数。
+显示水阀状态 (Wtr: ON/OF) 和增氧泵状态 (Oxy: ON/OF)。
+注意：代码逻辑中，自动模式下增氧泵仅在水位低时可能动作（逻辑需确认），但界面会显示当前物理状态。
+手动模式 (MANUAL)：
+显示光标 > 和四个设备的状态。
+KEY 3：短按移动光标 (Heat -> Water -> Oxy -> LED)。
+KEY 4：短按反转当前光标指向设备的开关状态 (1/0)。
+第 2 页：报警状态专用页 (新增/修正)
+功能：专门用于显示系统当前的报警信息。
+显示逻辑：
+如果 alarm_status == 0，显示 System OK :)。
+如果有报警，会逐条列出具体的错误信息（如 "Temp Too Low", "PH Too High", "Need H2O Chg" 等）。
+阈值设定模式：
+进入：在任意正常界面长按 KEY 1。
+操作：
+KEY 2/3：切换修改项目（共9项阈值，包括温度、水位、报警上下限等）。
+KEY 1：进入编辑状态（出现 <-）后，KEY 2 加，KEY 3 减。
+退出：修改完毕，短按 KEY 4 保存至 Flash 并退出。
+3. 自动调控逻辑 (代码级精准描述)
+根据 main.c 中的 Auto_Control_System 函数逻辑：
+💧 加热控制：
+水温 < Temp_Lo：开启加热棒。
+水温 > Temp_Hi：关闭加热棒。
+🚰 补水控制 (舵机)：
+水位 < WaterLo：舵机转 90度 (开启水阀)。
+水位 > WaterHi：舵机转 0度 (关闭水阀)。
+⚠️ 增氧与照明 (特殊逻辑)：
+代码事实：在 Auto_Control_System 函数的末尾，代码强制执行了：
+DEVICE_OFF(OXYGEN_PORT, ...) —— 自动模式下强制关闭增氧泵。
+DEVICE_ON(LED_PORT, ...) —— 自动模式下强制开启照明灯。
+注：这与旧文档中“默认常亮”的描述不同，代码逻辑是硬性覆盖。
+4. 智能预测与报警 (同步代码逻辑)
+系统根据浊度(TS)和PH值进行分级预测：
+表格
+预测结果 (Days)	触发条件 (代码逻辑)
+/**
+ * @brief 水质智能预测与具体报警状态生成
+ */
+void Smart_Water_Predict(void)
+{
+    alarm_status = 0; // 每一轮清空状态，重新评估
+
+    // 1. 读取报警阈值参数
+    float a_temp_hi = (float)ThresholdSetting_GetCurrentValue(IDX_ALARM_TEMP_HI);
+    float a_temp_lo = (float)ThresholdSetting_GetCurrentValue(IDX_ALARM_TEMP_LO);
+    float a_ph_hi   = ThresholdSetting_GetCurrentValue(IDX_ALARM_PH_HI) / 10.0f; // 90转为9.0
+    float a_ph_lo   = ThresholdSetting_GetCurrentValue(IDX_ALARM_PH_LO) / 10.0f; // 50转为5.0
+    float a_ts_hi   = (float)ThresholdSetting_GetCurrentValue(IDX_ALARM_TS_HI);
+
+    // 2. 环境异常判断 (生成报警标志位)
+    if (temperature < a_temp_lo) alarm_status |= 0x01; // 温度过低
+    if (temperature > a_temp_hi) alarm_status |= 0x02; // 温度过高
+    if (PH < a_ph_lo) alarm_status |= 0x04;            // PH过低
+    if (PH > a_ph_hi) alarm_status |= 0x08;            // PH过高
+
+    // 3. --- 动态比例参数计算 ---
+    // 浊度预警线：单向
+    float ts_warning_level_high = a_ts_hi * 0.8f; // 达到报警阈值的 80%
+    float ts_warning_level_low  = a_ts_hi * 0.5f; // 达到报警阈值的 50%
+
+    // PH 预警线：双向 (计算安全区间的跨度)
+    float ph_span = a_ph_hi - a_ph_lo; 
+    float ph_margin_high = ph_span * 0.2f; // 距离极限仅剩 20% 的余量
+    float ph_margin_low  = ph_span * 0.4f; // 距离极限仅剩 40% 的余量
+
+    // 4. --- 综合预测换水天数判定 ---
+    // 级别0：极差。浊度超标，或者酸碱度已经越界
+    if (TS >= a_ts_hi || PH <= a_ph_lo || PH >= a_ph_hi) {
+        predict_change_days = 0; 
+        if (TS >= a_ts_hi) {
+            alarm_status |= 0x10; // 浊度超标报警
+        }
+    } 
+    // 级别1：较差 (2天)。浊度达80%，或者 PH 逼近极限 (进入上下限的20%危险区)
+    else if (TS >= ts_warning_level_high || 
+             PH > (a_ph_hi - ph_margin_high) || 
+             PH < (a_ph_lo + ph_margin_high)) {
+        predict_change_days = 2; 
+    } 
+    // 级别2：一般 (4天)。浊度达50%，或者 PH 开始偏离理想值 (进入上下限的40%边缘区)
+    else if (TS >= ts_warning_level_low || 
+             PH > (a_ph_hi - ph_margin_low) || 
+             PH < (a_ph_lo + ph_margin_low)) {
+        predict_change_days = 4; 
+    } 
+    // 级别3：良好 (7天)。水质清澈，且 PH 处于最安全的正中间地带
+    else {
+        predict_change_days = 7; 
+    }
+
+    // 5. 蜂鸣器控制 (有任何报警时低电平响)
+    if(alarm_status > 0) {
+        BUZZER_ON();
+    } else {
+        BUZZER_OFF();
+    }
+}
+7 (7天)	水质良好
+🚨 蜂鸣器报警：
+触发条件：只要 alarm_status > 0（即存在任何环境异常或水质极差），蜂鸣器就会低电平触发鸣叫。
+5. 远程通信协议 (JSON)
+系统通过 USART2 与 WiFi 模块通信。
+上报数据 (TX)：定时主动上报全量数据（包含新增的9组阈值参数）。
+接收指令 (RX)：
+支持切换模式 ("mode":"auto/manual")。
+支持远程控制设备状态 (heat_state, water_state 等)。
+支持远程修改阈值（如 "temp_high":28），修改后自动保存。
